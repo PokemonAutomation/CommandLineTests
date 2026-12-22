@@ -50,7 +50,7 @@ MyGithubRepos/
 
 - **Command line:** launch the program with the `--command-line-test-mode`
   argument, or set
-  `"20-GlobalSettings": {"COMMAND_LINE_TESTS": "RUN"}` to `true` in
+  `"20-GlobalSettings": {"COMMAND_LINE_TESTS": {"RUN": true}}` in
   `SerialPrograms-Settings.json`. This runs every registered test case in
   parallel (bounded by memory and thread limits) and returns a non-zero exit
   code if anything fails.
@@ -85,7 +85,7 @@ Following the other developers' calibration images at `CaptureCardCalibration/Sw
 `CaptureCardCalibration/Switch2/`, use the screenshot button to capture a pair of your
 edit-icon screens and save them there.
 
-Give a name of your color setting as your color distortion label and save it inside
+Give a name to your color setting as your color distortion label and save it inside
 `CaptureCardCalibration/color_profile_labels.json`. Follow the format of the existing labels
 in the JSON.
 
@@ -96,7 +96,7 @@ python3 measure_capture_card_colors.py
 ```
 You may need to install some Python libraries to run the script above.
 
-The script will measure how much distortion your calibration images have comparing to
+The script will measure how much distortion your calibration images have compared to
 the reference images.
 
 If the script warns you that your label's distortion transform is too close to another
