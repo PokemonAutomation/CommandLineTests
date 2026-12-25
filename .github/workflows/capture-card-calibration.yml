@@ -10,6 +10,7 @@ on:
     branches: [main]
     paths:
       - "CaptureCardCalibration/color_profile_labels.json"
+      - "CaptureCardCalibration/color_profile_estimated_transforms.json"
       - "CaptureCardCalibration/color_profile_to_transform.json"
       - "CaptureCardCalibration/color_profile_extremes.json"
       - "CaptureCardCalibration/measure_capture_card_colors.py"
