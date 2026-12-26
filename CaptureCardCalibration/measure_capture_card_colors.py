@@ -39,6 +39,13 @@ Distortion model:
   errors are on the most saturated colors (pure red, pure yellow), caused by gamut clipping
   inside the capture card's YUV pipeline.
 
+Estimated transforms:
+  Some test images come from setups that nobody has sent calibration pairs for.
+  color_profile_estimated_transforms.json holds the transforms of those setups, estimated from
+  game screenshots, e.g. by comparing menu colors with the same menu captured by a known setup.
+  They are copied into color_profile_to_transform.json, and are never picked as extremes.
+  See `load_estimated_transforms()`.
+
 Extreme transforms:
   To keep the number of test variants small, test images are not re-colored with every distortion.
   Instead the script picks extreme transforms along the three ways real capture cards differ:
@@ -52,8 +59,9 @@ Output (all in the calibration folder by default):
     label, its pairs and contributors, the captured colors, fitted transform, error stats and
     interpretable YCbCr parameters, plus the envelope (min/max) across all labels.
   - color_profile_to_transform.json: {label: 3x4 matrix [M | b]} for every distortion label, plus
-    "Reference" (the identity). Test code uses it to undo the distortion of the setup a test image
-    came from. This file is the input of `simulate_capture_card_colors.py`.
+    "Reference" (the identity) and the labels in color_profile_estimated_transforms.json. Test code
+    uses it to undo the distortion of the setup a test image came from. This file is the input of
+    `simulate_capture_card_colors.py`.
   - color_profile_extremes.json: {label: 3x4 matrix} for just the extreme labels. Which corners each
     extreme covers is written to details/calibration_file_details.json.
   - A swatch report image (default <calibration folder>/color_profile_report.png) showing,
@@ -133,6 +141,8 @@ MANIFEST_NAME = "color_profile_labels.json"
 
 # Optional file with a description of each label and the contributor of each pair.
 EXPLANATION_NAME = "details/color_profile_label_explanation.json"
+# Transforms of setups without calibration pairs, estimated from game screenshots.
+ESTIMATED_TRANSFORMS_NAME = "color_profile_estimated_transforms.json"
 
 # The label of the undistorted reference pairs in color_profile_labels.json. In
 # color_profile_to_transform.json it maps to the identity transform, for test images dumped straight
@@ -669,6 +679,25 @@ def build_label_transforms(distortions: List[Distortion]) -> Dict[str, np.ndarra
     return transforms
 
 
+def load_estimated_transforms(path: Path, distortions: List[Distortion]) -> Dict[str, np.ndarray]:
+    """
+    Load {label: 3x4 matrix [M | b]} of the setups that have no calibration pairs. Returns an empty
+    map if the file doesn't exist. Throws ValueError if a matrix has the wrong shape, or if a label
+    also has calibration pairs: measured colors are more accurate, so the estimate should be removed.
+    """
+    if not path.is_file():
+        return {}
+    with open(path, encoding="utf-8") as file:
+        transforms = {label: np.array(matrix, dtype=float) for label, matrix in json.load(file).items()}
+    measured = {REFERENCE_LABEL} | {d.label for d in distortions}
+    for label, matrix in transforms.items():
+        if matrix.shape != (3, 4):
+            raise ValueError(f"{path.name}: {label} is not a 3x4 matrix")
+        if label in measured:
+            raise ValueError(f"{path.name}: {label} has calibration pairs, remove its estimated transform")
+    return transforms
+
+
 def write_transform_json(path: Path, transforms: Dict[str, np.ndarray]) -> None:
     """
     Write {label: 3x4 matrix} as JSON with one matrix row per line, e.g.
@@ -837,8 +866,9 @@ def main() -> int:
     try:
         references, distortions = load_manifest(folder, args.manifest or folder / MANIFEST_NAME,
                                                 args.explanation or folder / EXPLANATION_NAME)
+        estimated_transforms = load_estimated_transforms(folder / ESTIMATED_TRANSFORMS_NAME, distortions)
     except (OSError, KeyError, ValueError) as e:
-        print(f"Error reading the calibration manifest: {e!r}")
+        print(f"Error reading the calibration files: {e!r}")
         return 1
     if not references or not distortions:
         print("Error: the manifest needs at least one reference pair and one distortion label.")
@@ -867,7 +897,7 @@ def main() -> int:
     write_report(reference, distortions, report)
 
     transforms_output = args.transforms_output or folder / "color_profile_to_transform.json"
-    write_transform_json(transforms_output, build_label_transforms(distortions))
+    write_transform_json(transforms_output, build_label_transforms(distortions) | estimated_transforms)
 
     extremes_output = args.extremes_output or folder / "color_profile_extremes.json"
     write_transform_json(extremes_output, {e["label"]: np.array(e["transform"]) for e in extremes})
